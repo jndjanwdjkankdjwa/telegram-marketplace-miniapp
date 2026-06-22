@@ -1,33 +1,24 @@
-// =============================================================================
-// Bottega — logica della Telegram Mini App
-// =============================================================================
-
-const API_BASE = ''; // stesso host del frontend (server.js serve entrambi)
+const API_BASE = '';
 
 const state = {
   token: localStorage.getItem('seller_token') || null,
+  role: localStorage.getItem('user_role') || null,
   seller: null,
   currentProductId: null,
   selectedRating: 0,
 };
 
-// -----------------------------------------------------------------------------
-// Telegram WebApp init
-// -----------------------------------------------------------------------------
+// Integrazione Telegram WebApp
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) {
   tg.ready();
   tg.expand();
   const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (tgUser) {
-    document.getElementById('userPill').textContent =
-      '@' + (tgUser.username || tgUser.first_name || 'utente');
+    document.getElementById('userPill').textContent = '@' + (tgUser.username || tgUser.first_name || 'utente');
   }
 }
 
-// -----------------------------------------------------------------------------
-// Helpers
-// -----------------------------------------------------------------------------
 function toast(message, type = '') {
   const el = document.getElementById('toast');
   el.textContent = message;
@@ -49,10 +40,7 @@ async function api(path, { method = 'GET', body, auth = false, isForm = false } 
 
   let data;
   try { data = await res.json(); } catch (e) { data = {}; }
-
-  if (!res.ok) {
-    throw new Error(data.error || `Errore (${res.status})`);
-  }
+  if (!res.ok) throw new Error(data.error || `Errore (${res.status})`);
   return data;
 }
 
@@ -80,15 +68,8 @@ function closeModal(id) { document.getElementById(id).classList.remove('active')
 document.querySelectorAll('[data-close]').forEach((btn) => {
   btn.addEventListener('click', () => closeModal(btn.dataset.close));
 });
-document.querySelectorAll('.modal-overlay').forEach((overlay) => {
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) overlay.classList.remove('active');
-  });
-});
 
-// -----------------------------------------------------------------------------
-// TAB BAR
-// -----------------------------------------------------------------------------
+// Controllo navigazione Tabbar
 document.querySelectorAll('.tabbar button').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.remove('active'));
@@ -97,41 +78,53 @@ document.querySelectorAll('.tabbar button').forEach((btn) => {
       showView('view-home');
       loadHome();
     } else {
-      goToSellerArea();
+      routeAreaPrivata();
     }
   });
 });
 
-function goToSellerArea() {
+function routeAreaPrivata() {
   if (state.token) {
-    showView('view-dashboard');
-    loadDashboard();
+    if (state.role === 'admin') {
+      showView('view-admin');
+      loadAdminDashboard();
+    } else {
+      showView('view-dashboard');
+      loadDashboard();
+    }
   } else {
     showView('view-seller-auth');
   }
 }
 
 // -----------------------------------------------------------------------------
-// VETRINA (HOME) — lista prodotti pubblici
+// SEZIONE PUBBLICA - VETRINA & HOME
 // -----------------------------------------------------------------------------
 async function loadHome(search) {
   const container = document.getElementById('homeContent');
-  container.innerHTML = '<div class="spinner">Carico i prodotti...</div>';
+  container.innerHTML = '<div class="spinner">Aggiornamento vetrina...</div>';
   try {
     const qs = search ? `?search=${encodeURIComponent(search)}` : '';
     const { products } = await api('/api/products' + qs);
 
     if (!products.length) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <div class="stamp">&#128722;</div>
-          <p>Nessun prodotto trovato.<br/>Torna piu' tardi o prova un'altra ricerca.</p>
-        </div>`;
+      container.innerHTML = `<div class="empty-state"><div class="stamp">&#128722;</div><p>Nessun articolo disponibile in questo momento.</p></div>`;
       return;
     }
 
-    container.innerHTML = `<div class="product-grid">${products.map(productCardHtml).join('')}</div>`;
-    container.querySelectorAll('.tag-card').forEach((card) => {
+    container.innerHTML = `<div class="product-grid">${products.map(p => `
+      <div class="tag-card" data-id="${p.id}">
+        <div class="photo" ${p.photo_url ? `style="background-image:url('${p.photo_url}')"` : ''}>${p.photo_url ? '' : 'Nessuna Foto'}</div>
+        <div class="body">
+          <div class="name">${escapeHtml(p.name)}</div>
+          <div class="price">&euro; ${Number(p.price).toFixed(2)}</div>
+          ${starsHtml(p.rating_avg, p.rating_count)}
+          <div class="shop">${escapeHtml(p.shop_name)}</div>
+        </div>
+      </div>
+    `).join('')}</div>`;
+
+    container.querySelectorAll('.tag-card').forEach(card => {
       card.addEventListener('click', () => openProduct(card.dataset.id));
     });
   } catch (err) {
@@ -139,60 +132,37 @@ async function loadHome(search) {
   }
 }
 
-function productCardHtml(p) {
-  const photo = p.photo_url
-    ? `style="background-image:url('${p.photo_url}')"`
-    : '';
-  return `
-    <div class="tag-card" data-id="${p.id}">
-      <div class="photo" ${photo}>${p.photo_url ? '' : 'Nessuna foto'}</div>
-      <div class="body">
-        <div class="name">${escapeHtml(p.name)}</div>
-        <div class="price">&euro; ${Number(p.price).toFixed(2)}</div>
-        ${starsHtml(p.rating_avg, p.rating_count)}
-        <div class="shop">${escapeHtml(p.shop_name)}</div>
-      </div>
-    </div>`;
-}
-
-document.getElementById('searchBtn').addEventListener('click', () => {
-  loadHome(document.getElementById('searchInput').value.trim());
-});
-document.getElementById('searchInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') loadHome(e.target.value.trim());
-});
-
-// -----------------------------------------------------------------------------
-// DETTAGLIO PRODOTTO
-// -----------------------------------------------------------------------------
 async function openProduct(id) {
   state.currentProductId = id;
   showView('view-product');
   const container = document.getElementById('productContent');
-  container.innerHTML = '<div class="spinner">Carico il prodotto...</div>';
+  container.innerHTML = '<div class="spinner">Caricamento scheda articolo...</div>';
   try {
     const { product, reviews } = await api(`/api/products/${id}`);
-
-    const photo = product.photo_url
-      ? `style="background-image:url('${product.photo_url}')"`
-      : '';
-
     container.innerHTML = `
-      <div class="detail-photo" ${photo}></div>
+      <div class="detail-photo" ${product.photo_url ? `style="background-image:url('${product.photo_url}')"` : ''}></div>
       <div class="detail-header">
         <div>
           <div class="detail-name">${escapeHtml(product.name)}</div>
-          <div class="detail-shop">${escapeHtml(product.shop_name)}</div>
+          <div class="detail-shop">Venduto da: ${escapeHtml(product.shop_name)}</div>
         </div>
         <div class="detail-price">&euro; ${Number(product.price).toFixed(2)}</div>
       </div>
-      <div class="rating-stamp">${starsHtml(product.rating_avg, product.rating_count)} valutazione media</div>
-      <div class="detail-desc">${escapeHtml(product.description) || '<em>Nessuna descrizione fornita.</em>'}</div>
-      <div class="contact-box"><strong>Contatto per l'acquisto:</strong><br/>${escapeHtml(product.contact || product.seller_contact)}</div>
-      <button class="btn-primary" id="openReviewBtn">Ho acquistato: lascia una recensione</button>
+      <div class="rating-stamp">${starsHtml(product.rating_avg, product.rating_count)} Valutazione Recensioni</div>
+      <div class="detail-desc">${escapeHtml(product.description) || '<em>Nessuna descrizione.</em>'}</div>
+      <div class="contact-box"><strong>Riferimenti Diretti Venditore:</strong><br/>${escapeHtml(product.contact || product.seller_contact)}</div>
+      
+      <button class="btn-primary" id="buyCryptoBtn" style="background:var(--ok); margin-bottom:12px;">⚡ Compra Subito con Criptovalute</button>
+      <button class="btn-outline" id="openReviewBtn">Ho acquistato esternamente: Lascia Recensione</button>
       <hr class="divider" />
-      <div class="section-title" style="font-size:15px">Recensioni (${reviews.length})</div>
-      <div id="reviewList">${reviews.length ? reviews.map(reviewHtml).join('') : '<p class="field-hint">Nessuna recensione ancora. Sii il primo a lasciarne una!</p>'}</div>
+      <div class="section-title" style="font-size:15px">Recensioni Clienti (${reviews.length})</div>
+      <div id="reviewList">${reviews.length ? reviews.map(r => `
+        <div class="review-item">
+          <div class="meta"><span class="who">${escapeHtml(r.client_name)}</span><span>${new Date(r.created_at).toLocaleDateString('it-IT')}</span></div>
+          <div class="stars">${'&#9733;'.repeat(r.rating)}${'&#9734;'.repeat(5 - r.rating)}</div>
+          <div style="margin-top:4px;">${escapeHtml(r.comment)}</div>
+        </div>
+      `).join('') : '<p class="field-hint">Questo articolo non è ancora stato recensito.</p>'}</div>
     `;
 
     document.getElementById('openReviewBtn').addEventListener('click', () => {
@@ -203,31 +173,40 @@ async function openProduct(id) {
       renderStarPicker();
       openModal('modalReview');
     });
+
+    document.getElementById('buyCryptoBtn').addEventListener('click', async () => {
+      try {
+        const { wallet } = await api('/api/crypto-wallet');
+        document.getElementById('cryptoAddressDisplay').textContent = wallet;
+        openModal('modalCryptoPayment');
+      } catch (e) {
+        toast('Errore recupero wallet crypto.', 'error');
+      }
+    });
+
   } catch (err) {
     container.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
   }
 }
 
-function reviewHtml(r) {
-  let s = '';
-  for (let i = 1; i <= 5; i++) s += i <= r.rating ? '&#9733;' : '&#9734;';
-  return `
-    <div class="review-item">
-      <div class="meta"><span class="who">${escapeHtml(r.client_name)}</span><span>${new Date(r.created_at).toLocaleDateString('it-IT')}</span></div>
-      <div class="stars">${s}</div>
-      <div>${escapeHtml(r.comment)}</div>
-    </div>`;
-}
-
-document.getElementById('backToHome').addEventListener('click', () => {
-  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.remove('active'));
-  document.querySelector('.tabbar button[data-tab="home"]').classList.add('active');
-  showView('view-home');
+// -----------------------------------------------------------------------------
+// LOGICA FLUSSO DI PAGAMENTO CRIPTO
+// -----------------------------------------------------------------------------
+document.getElementById('confirmCryptoPaymentBtn').addEventListener('click', async () => {
+  closeModal('modalCryptoPayment');
+  toast('Verifica Blockchain in corso...', 'ok');
+  try {
+    const res = await api(`/api/products/${state.currentProductId}/buy-crypto`, { method: 'POST' });
+    if (res.success) {
+      alert(`PAGAMENTO CONFERMATO!\n\nIl tuo codice sblocco recensione è:\n${res.code}\n\nCopialo subito! Ti servirà nel modulo recensioni.`);
+      openProduct(state.currentProductId);
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+  }
 });
 
-// -----------------------------------------------------------------------------
-// SELETTORE STELLE (recensione cliente)
-// -----------------------------------------------------------------------------
+// Selettore stelle recensione
 function renderStarPicker() {
   document.querySelectorAll('#rvStars span').forEach((s) => {
     s.classList.toggle('filled', Number(s.dataset.v) <= state.selectedRating);
@@ -245,10 +224,11 @@ document.getElementById('rvSubmit').addEventListener('click', async () => {
   const comment = document.getElementById('rvComment').value.trim();
   const clientName = document.getElementById('rvName').value.trim();
 
-  if (!code) return toast('Inserisci il codice acquisto.', 'error');
-  if (!state.selectedRating) return toast('Seleziona una valutazione in stelle.', 'error');
+  if (!code) return toast('Inserisci il codice d\'acquisto.', 'error');
+  if (!state.selectedRating) return toast('Seleziona le stelle.', 'error');
 
   try {
+    const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
     await api('/api/reviews', {
       method: 'POST',
       body: {
@@ -257,41 +237,46 @@ document.getElementById('rvSubmit').addEventListener('click', async () => {
         rating: state.selectedRating,
         comment,
         clientName: clientName || undefined,
-        clientTgId: tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? String(tg.initDataUnsafe.user.id) : undefined,
+        clientTgId: tgUser ? String(tgUser.id) : undefined,
       },
     });
-    toast('Recensione pubblicata, grazie!', 'ok');
+    toast('Recensione inviata online!', 'ok');
     closeModal('modalReview');
-    openProduct(state.currentProductId);
+    if (state.currentProductId) openProduct(state.currentProductId);
   } catch (err) {
     toast(err.message, 'error');
   }
 });
 
 // -----------------------------------------------------------------------------
-// AUTENTICAZIONE VENDITORE
+// AUTENTICAZIONE UTENTI (VENDITORE / MASTER ADMIN)
 // -----------------------------------------------------------------------------
-document.getElementById('tabLogin').addEventListener('click', () => switchAuthTab('login'));
-document.getElementById('tabRegister').addEventListener('click', () => switchAuthTab('register'));
-
-function switchAuthTab(which) {
-  document.getElementById('tabLogin').classList.toggle('active', which === 'login');
-  document.getElementById('tabRegister').classList.toggle('active', which === 'register');
-  document.getElementById('loginForm').style.display = which === 'login' ? 'block' : 'none';
-  document.getElementById('registerForm').style.display = which === 'register' ? 'block' : 'none';
-}
+document.getElementById('tabLogin').addEventListener('click', () => {
+  document.getElementById('tabLogin').classList.add('active');
+  document.getElementById('tabRegister').classList.remove('active');
+  document.getElementById('loginForm').style.display = 'block';
+  document.getElementById('registerForm').style.display = 'none';
+});
+document.getElementById('tabRegister').addEventListener('click', () => {
+  document.getElementById('tabRegister').classList.add('active');
+  document.getElementById('tabLogin').classList.remove('active');
+  document.getElementById('loginForm').style.display = 'none';
+  document.getElementById('registerForm').style.display = 'block';
+});
 
 document.getElementById('loginSubmit').addEventListener('click', async () => {
   const username = document.getElementById('loginUsername').value.trim();
   const password = document.getElementById('loginPassword').value;
-  if (!username || !password) return toast('Compila username e password.', 'error');
 
   try {
-    const { token, seller } = await api('/api/auth/login', { method: 'POST', body: { username, password } });
-    setSession(token, seller);
-    toast(`Bentornato, ${seller.shop_name}!`, 'ok');
-    showView('view-dashboard');
-    loadDashboard();
+    const { token, user } = await api('/api/auth/login', { method: 'POST', body: { username, password } });
+    state.token = token;
+    state.role = user.role;
+    localStorage.setItem('seller_token', token);
+    localStorage.setItem('user_role', user.role);
+    
+    toast(`Benvenuto, ${user.shop_name}!`, 'ok');
+    routeAreaPrivata();
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -303,137 +288,103 @@ document.getElementById('registerSubmit').addEventListener('click', async () => 
   const password = document.getElementById('regPassword').value;
   const contact = document.getElementById('regContact').value.trim();
 
-  if (!shopName || !username || !password || !contact) {
-    return toast('Compila tutti i campi.', 'error');
-  }
+  if (!shopName || !username || !password || !contact) return toast('Compila ogni campo.', 'error');
 
   try {
     const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-    const { token, seller } = await api('/api/auth/register', {
+    const res = await api('/api/auth/register', {
       method: 'POST',
-      body: { shopName, username, password, contact, telegramId: tgUser ? String(tgUser.id) : undefined },
+      body: { shopName, username, password, contact, telegramId: tgUser ? String(tgUser.id) : undefined }
     });
-    setSession(token, seller);
-    toast('Negozio creato con successo!', 'ok');
-    showView('view-dashboard');
-    loadDashboard();
+    alert(res.message);
+    document.getElementById('tabLogin').click();
   } catch (err) {
     toast(err.message, 'error');
   }
 });
 
-function setSession(token, seller) {
-  state.token = token;
-  state.seller = seller;
-  localStorage.setItem('seller_token', token);
-}
-
-document.getElementById('logoutBtn').addEventListener('click', () => {
+function logoutCompleto() {
   state.token = null;
-  state.seller = null;
+  state.role = null;
   localStorage.removeItem('seller_token');
-  switchAuthTab('login');
+  localStorage.removeItem('user_role');
   showView('view-seller-auth');
-});
+}
+document.getElementById('logoutBtn').addEventListener('click', logoutCompleto);
+document.getElementById('adminLogoutBtn').addEventListener('click', logoutCompleto);
 
 // -----------------------------------------------------------------------------
-// DASHBOARD VENDITORE
+// INTERFACCIA DEL VENDITORE APPROVATO
 // -----------------------------------------------------------------------------
 async function loadDashboard() {
   try {
     const { seller } = await api('/api/sellers/me', { auth: true });
-    state.seller = seller;
     document.getElementById('dashShopName').textContent = seller.shop_name;
   } catch (err) {
-    // token scaduto/non valido -> torna al login
-    state.token = null;
-    localStorage.removeItem('seller_token');
-    showView('view-seller-auth');
-    return toast('Sessione scaduta, accedi di nuovo.', 'error');
+    logoutCompleto();
+    return;
   }
-
   loadDashProducts();
   loadDashCodes();
 }
 
 async function loadDashProducts() {
   const container = document.getElementById('dashProductList');
-  container.innerHTML = '<div class="spinner">Carico...</div>';
+  container.innerHTML = '<div class="spinner">Caricamento articoli...</div>';
   try {
     const { products } = await api('/api/sellers/me/products', { auth: true });
     document.getElementById('statProducts').textContent = products.length;
-
-    if (!products.length) {
-      container.innerHTML = '<p class="field-hint">Non hai ancora pubblicato prodotti.</p>';
+    
+    if(!products.length) {
+      container.innerHTML = '<p class="field-hint">La tua bottega è vuota.</p>';
     } else {
-      container.innerHTML = products.map((p) => `
+      container.innerHTML = products.map(p => `
         <div class="product-row">
-          <div class="thumb" style="${p.photo_url ? `background-image:url('${p.photo_url}')` : ''}"></div>
+          <div class="thumb" ${p.photo_url ? `style="background-image:url('${p.photo_url}')"` : ''}></div>
           <div class="info">
             <div class="name">${escapeHtml(p.name)}</div>
             <div class="sub">&euro; ${Number(p.price).toFixed(2)} &middot; ${starsHtml(p.rating_avg, p.rating_count)}</div>
           </div>
-          <div class="actions">
-            <button class="btn-outline btn-small" data-del="${p.id}">Elimina</button>
-          </div>
-        </div>`).join('');
-
-      container.querySelectorAll('[data-del]').forEach((btn) => {
-        btn.addEventListener('click', () => deleteProduct(btn.dataset.del));
+          <div class="actions"><button class="btn-outline btn-small" data-del="${p.id}" style="color:var(--danger); border-color:var(--danger)">Rimuovi</button></div>
+        </div>
+      `).join('');
+      
+      container.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (confirm('Eliminare questo articolo?')) {
+            await api(`/api/products/${btn.dataset.del}`, { method: 'DELETE', auth: true });
+            loadDashProducts();
+          }
+        });
       });
     }
 
-    // popola anche la select del modale "genera codice"
     const select = document.getElementById('gcProduct');
-    select.innerHTML = '<option value="">Qualsiasi prodotto della bottega</option>' +
-      products.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
-  } catch (err) {
-    container.innerHTML = `<p class="field-hint">${escapeHtml(err.message)}</p>`;
-  }
-}
-
-async function deleteProduct(id) {
-  if (!confirm('Eliminare definitivamente questo prodotto?')) return;
-  try {
-    await api(`/api/products/${id}`, { method: 'DELETE', auth: true });
-    toast('Prodotto eliminato.', 'ok');
-    loadDashProducts();
-  } catch (err) {
-    toast(err.message, 'error');
-  }
+    select.innerHTML = '<option value="">Qualsiasi Prodotto</option>' + products.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  } catch (e) { container.innerHTML = '<p class="field-hint">Errore caricamento dati.</p>'; }
 }
 
 async function loadDashCodes() {
   const container = document.getElementById('dashCodeList');
-  container.innerHTML = '<div class="spinner">Carico...</div>';
   try {
     const { codes } = await api('/api/sellers/me/codes', { auth: true });
-    const unused = codes.filter((c) => !c.is_used).length;
-    document.getElementById('statCodesUnused').textContent = unused;
-
-    if (!codes.length) {
-      container.innerHTML = '<p class="field-hint">Nessun codice generato ancora.</p>';
-      return;
-    }
-
-    container.innerHTML = codes.map((c) => `
+    document.getElementById('statCodesUnused').textContent = codes.filter(c => !c.is_used).length;
+    container.innerHTML = codes.map(c => `
       <div class="code-pill ${c.is_used ? 'used' : ''}">
         <div>
           <div class="code-val">${c.code}</div>
-          <div class="field-hint" style="margin-top:2px">${c.product_name ? escapeHtml(c.product_name) : 'Qualsiasi prodotto'}</div>
+          <div class="field-hint">${c.product_name ? escapeHtml(c.product_name) : 'Qualsiasi Articolo'}</div>
         </div>
         <span class="badge ${c.is_used ? 'used-badge' : 'unused'}">${c.is_used ? 'Usato' : 'Attivo'}</span>
-      </div>`).join('');
-  } catch (err) {
-    container.innerHTML = `<p class="field-hint">${escapeHtml(err.message)}</p>`;
-  }
+      </div>
+    `).join('');
+  } catch(e){}
 }
 
-// -----------------------------------------------------------------------------
-// MODALE: NUOVO PRODOTTO
-// -----------------------------------------------------------------------------
 document.getElementById('openNewProduct').addEventListener('click', () => {
-  ['npName', 'npDescription', 'npPrice', 'npContact'].forEach((id) => (document.getElementById(id).value = ''));
+  document.getElementById('npName').value = '';
+  document.getElementById('npDescription').value = '';
+  document.getElementById('npPrice').value = '';
   document.getElementById('npPhoto').value = '';
   openModal('modalNewProduct');
 });
@@ -443,49 +394,119 @@ document.getElementById('npSubmit').addEventListener('click', async () => {
   const description = document.getElementById('npDescription').value.trim();
   const price = document.getElementById('npPrice').value;
   const contact = document.getElementById('npContact').value.trim();
-  const photoFile = document.getElementById('npPhoto').files[0];
+  const file = document.getElementById('npPhoto').files[0];
 
-  if (!name || price === '' || !contact) return toast('Nome, prezzo e contatto sono obbligatori.', 'error');
-
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('description', description);
-  formData.append('price', price);
-  formData.append('contact', contact);
-  if (photoFile) formData.append('photo', photoFile);
+  if(!name || !price || !contact) return toast('Compila i campi obbligatori.', 'error');
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('description', description);
+  fd.append('price', price);
+  fd.append('contact', contact);
+  if(file) fd.append('photo', file);
 
   try {
-    await api('/api/products', { method: 'POST', auth: true, isForm: true, body: formData });
-    toast('Prodotto pubblicato!', 'ok');
+    await api('/api/products', { method: 'POST', auth: true, isForm: true, body: fd });
     closeModal('modalNewProduct');
+    toast('Prodotto inserito online!', 'ok');
     loadDashProducts();
-  } catch (err) {
-    toast(err.message, 'error');
-  }
+  } catch(e){ toast(e.message, 'error'); }
 });
 
-// -----------------------------------------------------------------------------
-// MODALE: GENERA CODICE
-// -----------------------------------------------------------------------------
 document.getElementById('openGenCode').addEventListener('click', () => {
   document.getElementById('gcResult').innerHTML = '';
   openModal('modalGenCode');
 });
-
 document.getElementById('gcSubmit').addEventListener('click', async () => {
-  const productId = document.getElementById('gcProduct').value || undefined;
+  const pId = document.getElementById('gcProduct').value;
   try {
-    const { code } = await api('/api/sellers/me/codes', { method: 'POST', auth: true, body: { productId } });
-    document.getElementById('gcResult').innerHTML = `
-      <div class="code-pill"><div class="code-val">${code.code}</div><span class="badge unused">Nuovo</span></div>
-      <p class="field-hint">Consegna questo codice al cliente dopo l'acquisto completato.</p>`;
+    const { code } = await api('/api/sellers/me/codes', { method: 'POST', auth: true, body: { productId: pId || undefined } });
+    document.getElementById('gcResult').innerHTML = `<div class="code-pill"><div class="code-val">${code.code}</div></div>`;
     loadDashCodes();
-  } catch (err) {
-    toast(err.message, 'error');
-  }
+  } catch(e){ toast(e.message, 'error'); }
 });
 
 // -----------------------------------------------------------------------------
-// AVVIO
+// INTERFACCIA AMMINISTRATORE SUPREMO
 // -----------------------------------------------------------------------------
+async function loadAdminDashboard() {
+  try {
+    const { wallet } = await api('/api/crypto-wallet');
+    document.getElementById('adminWalletInput').value = wallet;
+
+    // Carica venditori
+    const { sellers } = await api('/api/admin/sellers', { auth: true });
+    const sContainer = document.getElementById('adminSellersList');
+    sContainer.innerHTML = sellers.map(s => `
+      <div class="product-row" style="flex-wrap: wrap; gap:4px;">
+        <div class="info" style="min-width:200px;">
+          <strong>${escapeHtml(s.shop_name)}</strong> (@${escapeHtml(s.username)})<br/>
+          <span class="field-hint">Contatto: ${escapeHtml(s.contact)} | Registrato: ${new Date(s.created_at).toLocaleDateString()}</span>
+        </div>
+        <div class="actions">
+          ${s.is_approved === 0 ? `
+            <button class="btn-primary btn-small" data-approve="${s.id}" style="background:var(--ok)">Approva</button>
+            <button class="btn-outline btn-small" data-reject="${s.id}" style="color:var(--danger); border-color:var(--danger)">Rifiuta</button>
+          ` : s.is_approved === 1 ? '<span class="badge unused">Approvato</span>' : '<span class="badge used-badge">Rifiutato</span>'}
+        </div>
+      </div>
+    `).join('');
+
+    sContainer.querySelectorAll('[data-approve]').forEach(b => {
+      b.addEventListener('click', () => setSellerStatus(b.dataset.approve, 1));
+    });
+    sContainer.querySelectorAll('[data-reject]').forEach(b => {
+      b.addEventListener('click', () => setSellerStatus(b.dataset.reject, -1));
+    });
+
+    // Carica recensioni
+    const { reviews } = await api('/api/admin/reviews', { auth: true });
+    const rContainer = document.getElementById('adminReviewsList');
+    rContainer.innerHTML = reviews.map(r => `
+      <div class="review-item">
+        <div class="meta">
+          <strong>${escapeHtml(r.client_name)}</strong> su <em>${escapeHtml(r.product_name)} (${escapeHtml(r.shop_name)})</em>
+          <button class="btn-link" data-delrev="${r.id}" style="color:var(--danger); font-size:12px;">Elimina</button>
+        </div>
+        <div class="stars">${'&#9733;'.repeat(r.rating)}</div>
+        <p style="margin:4px 0 0; font-size:13px;">${escapeHtml(r.comment)}</p>
+      </div>
+    `).join('');
+
+    rContainer.querySelectorAll('[data-delrev]').forEach(b => {
+      b.addEventListener('click', async () => {
+        if(confirm('Rimuovere definitivamente questa recensione?')) {
+          await api(`/api/admin/reviews/${b.dataset.delrev}`, { method: 'DELETE', auth: true });
+          loadAdminDashboard();
+        }
+      });
+    });
+
+  } catch(e) { toast('Errore caricamento pannello di controllo.', 'error'); }
+}
+
+async function setSellerStatus(id, status) {
+  try {
+    await api(`/api/admin/sellers/${id}/approve`, { method: 'POST', auth: true, body: { status } });
+    toast('Stato venditore aggiornato correttamente.', 'ok');
+    loadAdminDashboard();
+  } catch(e){ toast(e.message, 'error'); }
+}
+
+document.getElementById('saveWalletBtn').addEventListener('click', async () => {
+  const wallet = document.getElementById('adminWalletInput').value.trim();
+  try {
+    await api('/api/admin/config/wallet', { method: 'POST', auth: true, body: { wallet } });
+    toast('Wallet Crypto aggiornato globale!', 'ok');
+  } catch(e){ toast(e.message, 'error'); }
+});
+
+document.getElementById('searchBtn').addEventListener('click', () => loadHome(document.getElementById('searchInput').value.trim()));
+document.getElementById('backToHome').addEventListener('click', () => {
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.remove('active'));
+  document.querySelector('.tabbar button[data-tab="home"]').classList.add('active');
+  showView('view-home');
+  loadHome();
+});
+
+// Avvio
 loadHome();

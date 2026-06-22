@@ -1,7 +1,4 @@
 const path = require('path');
-// Usiamo il modulo nativo node:sqlite (incluso in Node.js >= 22.5, nessuna
-// dipendenza esterna da compilare). E' contrassegnato come "experimental"
-// da Node ma e' stabile per l'uso in questa app.
 const { DatabaseSync } = require('node:sqlite');
 
 const dbPath = path.join(__dirname, 'marketplace.sqlite');
@@ -9,11 +6,6 @@ const raw = new DatabaseSync(dbPath);
 raw.exec('PRAGMA journal_mode = WAL;');
 raw.exec('PRAGMA foreign_keys = ON;');
 
-// ---------------------------------------------------------------------------
-// Piccolo adattatore con la stessa API "comoda" di better-sqlite3
-// (db.prepare(sql).run/get/all(...params), db.exec(sql), db.transaction(fn))
-// cosi' il resto del codice resta identico e leggibile.
-// ---------------------------------------------------------------------------
 const db = {
   exec: (sql) => raw.exec(sql),
   prepare: (sql) => {
@@ -39,10 +31,7 @@ const db = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Schema
-// ---------------------------------------------------------------------------
-
+// Configurazione Tabelle con stato approvazione venditori e configurazione globale crypto
 db.exec(`
 CREATE TABLE IF NOT EXISTS sellers (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,6 +40,7 @@ CREATE TABLE IF NOT EXISTS sellers (
   shop_name     TEXT NOT NULL,
   contact       TEXT NOT NULL,
   telegram_id   TEXT,
+  is_approved   INTEGER NOT NULL DEFAULT 0, -- 0 = In Attesa, 1 = Approvato, -1 = Rifiutato
   created_at    TEXT DEFAULT (datetime('now'))
 );
 
@@ -89,9 +79,25 @@ CREATE TABLE IF NOT EXISTS reviews (
   created_at      TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS config (
+  key           TEXT PRIMARY KEY,
+  value         TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_seller ON products(seller_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id);
 CREATE INDEX IF NOT EXISTS idx_codes_seller ON purchase_codes(seller_id);
 `);
+
+// Inizializza portafoglio crypto se vuoto
+try {
+  const hasWallet = db.prepare('SELECT value FROM config WHERE key = ?').get('crypto_wallet');
+  if (!hasWallet) {
+    const defaultWallet = process.env.DEFAULT_CRYPTO_WALLET || '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
+    db.prepare('INSERT INTO config (key, value) VALUES (?, ?).').run('crypto_wallet', defaultWallet);
+  }
+} catch (e) {
+  console.error("Errore inizializzazione configurazione wallet:", e);
+}
 
 module.exports = db;

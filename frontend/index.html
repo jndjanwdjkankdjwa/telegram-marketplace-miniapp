@@ -3,142 +3,154 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Bottega — Mercato di venditori</title>
+<title>Bottega Multi-Venditore & Cripto</title>
 <link rel="stylesheet" href="style.css" />
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
 <div id="app">
 
-  <!-- ===================== HEADER ===================== -->
   <header class="topbar">
-    <div class="brand">Bottega<small>Mercato dei venditori</small></div>
+    <div class="brand">Bottega<small>Marketplace Decentralizzato</small></div>
     <div class="user-pill" id="userPill">Ospite</div>
   </header>
 
-  <!-- ===================== VISTA: VETRINA (lista prodotti) ===================== -->
   <main class="view active" id="view-home">
-    <div class="section-title"><span class="eyebrow">Vetrina</span> Tutti i prodotti</div>
+    <div class="section-title"><span class="eyebrow">Mercato</span> Tutti i Prodotti</div>
     <div class="search-row">
-      <input type="text" id="searchInput" placeholder="Cerca un prodotto..." />
+      <input type="text" id="searchInput" placeholder="Cerca articoli..." />
       <button class="btn-secondary" style="width:auto" id="searchBtn">Cerca</button>
     </div>
-    <div id="homeContent"><div class="spinner">Carico i prodotti...</div></div>
+    <div id="homeContent"><div class="spinner">Caricamento in corso...</div></div>
   </main>
 
-  <!-- ===================== VISTA: DETTAGLIO PRODOTTO ===================== -->
   <main class="view" id="view-product">
     <button class="btn-link" id="backToHome">&larr; Torna alla vetrina</button>
-    <div id="productContent"><div class="spinner">Carico il prodotto...</div></div>
+    <div id="productContent"><div class="spinner">Caricamento prodotto...</div></div>
   </main>
 
-  <!-- ===================== VISTA: AREA VENDITORE (login/registrazione) ===================== -->
   <main class="view" id="view-seller-auth">
-    <div class="section-title"><span class="eyebrow">Venditori</span> Accedi o registrati</div>
+    <div class="section-title"><span class="eyebrow">Area Riservata</span> Accedi o Registrati</div>
     <div class="tabs-switch">
       <button class="active" id="tabLogin">Accedi</button>
-      <button id="tabRegister">Registrati</button>
+      <button id="tabRegister">Registrati Bottega</button>
     </div>
 
     <div class="card-form" id="loginForm">
-      <label>Nome utente</label>
-      <input type="text" id="loginUsername" placeholder="es. mariobottega" />
+      <label>Nome Utente</label>
+      <input type="text" id="loginUsername" placeholder="Inserisci username" />
       <label>Password</label>
       <input type="password" id="loginPassword" placeholder="••••••••" />
-      <button class="btn-primary" style="margin-top:16px" id="loginSubmit">Accedi</button>
+      <button class="btn-primary" style="margin-top:16px" id="loginSubmit">Entra nel Pannello</button>
     </div>
 
     <div class="card-form" id="registerForm" style="display:none">
-      <label>Nome della bottega</label>
-      <input type="text" id="regShopName" placeholder="es. Frutta & Verdura Mario" />
-      <label>Nome utente</label>
-      <input type="text" id="regUsername" placeholder="senza spazi, es. mariobottega" />
+      <label>Nome della Bottega</label>
+      <input type="text" id="regShopName" placeholder="es. Boutique dell'Artigiano" />
+      <label>Nome Utente</label>
+      <input type="text" id="regUsername" placeholder="es. artigianobottega" />
       <label>Password</label>
-      <input type="password" id="regPassword" placeholder="almeno 6 caratteri" />
-      <label>Contatto (Telegram, telefono o email)</label>
-      <input type="text" id="regContact" placeholder="es. @mariorossi" />
-      <button class="btn-primary" style="margin-top:16px" id="registerSubmit">Crea il mio negozio</button>
+      <input type="password" id="regPassword" placeholder="Minimo 6 caratteri" />
+      <label>Contatti di Riferimento</label>
+      <input type="text" id="regContact" placeholder="@tuo_telegram o mail" />
+      <button class="btn-primary" style="margin-top:16px" id="registerSubmit">Invia Richiesta di Apertura</button>
+      <div class="field-hint" style="text-align:center; margin-top:8px;">Le nuove botteghe verranno verificate e approvate dall'amministratore.</div>
     </div>
   </main>
 
-  <!-- ===================== VISTA: DASHBOARD VENDITORE ===================== -->
   <main class="view" id="view-dashboard">
-    <div class="section-title"><span class="eyebrow">La mia bottega</span> <span id="dashShopName"></span></div>
-
+    <div class="section-title"><span class="eyebrow">Bottega Attiva</span> <span id="dashShopName"></span></div>
     <div class="dash-stat-row">
       <div class="dash-stat"><div class="num" id="statProducts">0</div><div class="lbl">Prodotti</div></div>
-      <div class="dash-stat"><div class="num" id="statCodesUnused">0</div><div class="lbl">Codici attivi</div></div>
+      <div class="dash-stat"><div class="num" id="statCodesUnused">0</div><div class="lbl">Codici Attivi</div></div>
     </div>
-
-    <button class="btn-primary" id="openNewProduct" style="margin-bottom:10px">+ Aggiungi prodotto</button>
-    <button class="btn-outline" id="openGenCode" style="margin-bottom:18px">Genera codice acquisto</button>
-
-    <div class="section-title" style="font-size:15px;margin-bottom:8px">I miei prodotti</div>
-    <div id="dashProductList"><div class="spinner">Carico...</div></div>
-
+    <button class="btn-primary" id="openNewProduct" style="margin-bottom:10px">+ Aggiungi Articolo</button>
+    <button class="btn-outline" id="openGenCode" style="margin-bottom:18px">Genera Codice Manuale</button>
+    <div class="section-title" style="font-size:15px;margin-bottom:8px">Articoli Pubblicati</div>
+    <div id="dashProductList"></div>
     <hr class="divider" />
-
-    <div class="section-title" style="font-size:15px;margin-bottom:8px">Codici acquisto generati</div>
-    <div id="dashCodeList"><div class="spinner">Carico...</div></div>
-
-    <button class="btn-link" id="logoutBtn" style="margin-top:18px">Esci dall'account venditore</button>
+    <div class="section-title" style="font-size:15px;margin-bottom:8px">Ricevute e Codici Rilasciati</div>
+    <div id="dashCodeList"></div>
+    <button class="btn-link" id="logoutBtn" style="margin-top:18px">Disconnetti Negozio</button>
   </main>
 
-  <!-- ===================== TAB BAR ===================== -->
+  <main class="view" id="view-admin">
+    <div class="section-title"><span class="eyebrow">Controllo Totale</span> Admin Hub</div>
+    
+    <div class="card-form" style="margin-bottom: 20px;">
+      <label>Configurazione Wallet Criptovalute (Ricezione Globale)</label>
+      <input type="text" id="adminWalletInput" placeholder="Indirizzo portafoglio (Crypto Address)" />
+      <button class="btn-secondary" id="saveWalletBtn" style="margin-top:8px; padding:8px;">Aggiorna Wallet</button>
+    </div>
+
+    <div class="section-title" style="font-size:15px;"><span class="eyebrow">Richieste</span> Approvazione Venditori</div>
+    <div id="adminSellersList" style="margin-bottom:20px;"></div>
+
+    <div class="section-title" style="font-size:15px;"><span class="eyebrow">Moderazione</span> Tutte le Recensioni</div>
+    <div id="adminReviewsList"></div>
+
+    <button class="btn-link" id="adminLogoutBtn" style="margin-top:18px">Esci da Admin</button>
+  </main>
+
   <nav class="tabbar">
     <button class="active" data-tab="home"><span class="ic">&#127978;</span>Vetrina</button>
-    <button data-tab="seller"><span class="ic">&#127970;</span>Vendi</button>
+    <button data-tab="seller"><span class="ic">&#127970;</span>Gestione</button>
   </nav>
 
-  <!-- ===================== MODALE: NUOVO PRODOTTO ===================== -->
   <div class="modal-overlay" id="modalNewProduct">
     <div class="modal-sheet">
-      <div class="modal-title">Nuovo prodotto <button class="close-x" data-close="modalNewProduct">&times;</button></div>
-      <label>Nome del prodotto</label>
-      <input type="text" id="npName" placeholder="es. Marmellata di albicocche 250g" />
+      <div class="modal-title">Pubblica Nuovo Articolo <button class="close-x" data-close="modalNewProduct">&times;</button></div>
+      <label>Nome Prodotto</label>
+      <input type="text" id="npName" placeholder="es. Canotta Calisthenics Pro" />
       <label>Descrizione</label>
-      <textarea id="npDescription" rows="3" placeholder="Racconta il prodotto..."></textarea>
-      <label>Prezzo (EUR)</label>
-      <input type="number" id="npPrice" min="0" step="0.01" placeholder="es. 6.50" />
-      <label>Contatto per l'acquisto</label>
-      <input type="text" id="npContact" placeholder="es. @mariorossi o +39..." />
-      <label>Foto del prodotto</label>
+      <textarea id="npDescription" rows="3" placeholder="Aggiungi dettagli, taglie disponibili..."></textarea>
+      <label>Prezzo (€)</label>
+      <input type="number" id="npPrice" min="0" step="0.01" placeholder="0.00" />
+      <label>Contatto Rapido Clienti</label>
+      <input type="text" id="npContact" placeholder="es. @tuo_contatto" />
+      <label>Fotografia Articolo</label>
       <input type="file" id="npPhoto" accept="image/*" />
-      <div class="field-hint">Facoltativa, max 5MB.</div>
-      <button class="btn-primary" id="npSubmit" style="margin-top:16px">Pubblica prodotto</button>
+      <button class="btn-primary" id="npSubmit" style="margin-top:16px">Carica Online</button>
     </div>
   </div>
 
-  <!-- ===================== MODALE: GENERA CODICE ===================== -->
   <div class="modal-overlay" id="modalGenCode">
     <div class="modal-sheet">
-      <div class="modal-title">Genera codice acquisto <button class="close-x" data-close="modalGenCode">&times;</button></div>
-      <p class="field-hint">Consegna questo codice al cliente solo dopo che l'acquisto e' stato completato: gli servira' per lasciare una recensione.</p>
-      <label>Prodotto (facoltativo)</label>
-      <select id="gcProduct">
-        <option value="">Qualsiasi prodotto della bottega</option>
-      </select>
-      <button class="btn-primary" id="gcSubmit" style="margin-top:16px">Genera codice</button>
+      <div class="modal-title">Crea Codice Recensione <button class="close-x" data-close="modalGenCode">&times;</button></div>
+      <p class="field-hint">Genera un codice ad uso singolo per permettere ad un cliente esterno all'app di recensire il prodotto.</p>
+      <label>Seleziona Prodotto</label>
+      <select id="gcProduct"><option value="">Tutti i prodotti</option></select>
+      <button class="btn-primary" id="gcSubmit" style="margin-top:16px">Emetti Codice</button>
       <div id="gcResult" style="margin-top:14px"></div>
     </div>
   </div>
 
-  <!-- ===================== MODALE: LASCIA RECENSIONE ===================== -->
   <div class="modal-overlay" id="modalReview">
     <div class="modal-sheet">
-      <div class="modal-title">Lascia una recensione <button class="close-x" data-close="modalReview">&times;</button></div>
-      <p class="field-hint">Inserisci il codice consegnato dal venditore dopo l'acquisto.</p>
-      <label>Codice acquisto</label>
-      <input type="text" id="rvCode" placeholder="es. AB12CD34" style="text-transform:uppercase" />
+      <div class="modal-title">Recensisci l'Acquisto <button class="close-x" data-close="modalReview">&times;</button></div>
+      <label>Codice Scontrino / Acquisto</label>
+      <input type="text" id="rvCode" placeholder="CRYPTO- O BOTTEGA-" style="text-transform:uppercase" />
       <label>Valutazione</label>
       <div class="star-picker" id="rvStars">
         <span data-v="1">&#9733;</span><span data-v="2">&#9733;</span><span data-v="3">&#9733;</span><span data-v="4">&#9733;</span><span data-v="5">&#9733;</span>
       </div>
-      <label>Il tuo nome (facoltativo)</label>
-      <input type="text" id="rvName" placeholder="es. Anna" />
+      <label>Nome Visibile (facoltativo)</label>
+      <input type="text" id="rvName" placeholder="Anonimo" />
       <label>Commento</label>
-      <textarea id="rvComment" rows="3" placeholder="Com'e' andato l'acquisto?"></textarea>
-      <button class="btn-primary" id="rvSubmit" style="margin-top:16px">Invia recensione</button>
+      <textarea id="rvComment" rows="3" placeholder="Scrivi la tua esperienza con il venditore..."></textarea>
+      <button class="btn-primary" id="rvSubmit" style="margin-top:16px">Invia Recensione</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalCryptoPayment">
+    <div class="modal-sheet">
+      <div class="modal-title">Checkout Criptovalute <button class="close-x" data-close="modalCryptoPayment">&times;</button></div>
+      <div class="contact-box" style="border-left: 4px solid var(--terracotta);">
+        <p>Invia l'equivalente esatto del prezzo del prodotto in criptovaluta (USDT/BTC/ETH) al seguente indirizzo della piattaforma:</p>
+        <div id="cryptoAddressDisplay" style="font-family: monospace; background:#fff; padding:10px; border:1px solid var(--line); word-break:break-all; font-size:12px; margin:8px 0; font-weight: bold;"></div>
+        <p class="field-hint">L'ordine e la blockchain valideranno istantaneamente la transazione.</p>
+      </div>
+      <button class="btn-primary" id="confirmCryptoPaymentBtn">Ho inviato il pagamento (Verifica Blockchain)</button>
     </div>
   </div>
 
