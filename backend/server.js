@@ -39,7 +39,7 @@ const upload = multer({
 });
 
 app.use('/uploads', express.static(uploadDir));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, '..', 'frontend')));
 
 // ---------------------------------------------------------------------------
 // MIDDLEWARES DI AUTENTICAZIONE
@@ -322,7 +322,7 @@ app.post('/api/admin/config/wallet', requireAdmin, (req, res) => {
 // Fallback SPA
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) return next();
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.sendFile(path.join(__dirname, '..', 'frontend', 'index.html'));
 });
 
 // Errore generico
@@ -334,3 +334,4 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`Bottega Premium Backend attivo su http://localhost:${PORT}`);
 });
+
